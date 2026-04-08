@@ -51,12 +51,29 @@ struct SettingsView: View {
                 Toggle("Launch at login (placeholder)", isOn: $appModel.autoLaunchEnabled)
             }
 
+            Section("Slack Capture") {
+                Toggle("Enable Slack Capture Mode", isOn: $appModel.slackCaptureEnabled)
+                TextField("Slack destination label", text: $appModel.slackDestinationLabel)
+                SecureField("Slack incoming webhook URL", text: $appModel.slackWebhookInput)
+                Button("Save Slack Webhook") {
+                    appModel.saveSlackWebhook()
+                }
+                LabeledContent("Webhook status", value: appModel.slackWebhookConfigured ? "Configured" : "Missing")
+                Toggle("Confirmation notification (placeholder)", isOn: $appModel.slackConfirmationNotification)
+                Toggle("Keep local backup of captures", isOn: $appModel.slackKeepLocalBackup)
+                Toggle("Include timestamp in Slack message", isOn: $appModel.slackIncludeTimestamp)
+                Toggle("Include machine-readable metadata", isOn: $appModel.slackIncludeMetadata)
+            }
+
             Section("Local Test") {
-                Text("Use Right Command as push-to-talk or trigger from the menu bar to validate the capture and injection loop.")
+                Text("Use Right Command for normal dictation and Right Option for Slack capture.")
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            appModel.refreshSlackWebhookState()
+        }
     }
 
     private var historyTab: some View {
@@ -65,7 +82,7 @@ struct SettingsView: View {
             List(appModel.historyStore.search(query: historySearch)) { entry in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.text)
-                    Text("\(entry.sourceApp) • \(entry.latencyMs) ms • \(entry.timestamp.formatted(date: .abbreviated, time: .shortened))")
+                    Text("\(entry.mode) • \(entry.sendStatus) • \(entry.sourceApp) • \(entry.latencyMs) ms • \(entry.timestamp.formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

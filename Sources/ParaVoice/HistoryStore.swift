@@ -8,6 +8,10 @@ struct HistoryEntry: Identifiable {
     let characterCount: Int
     let latencyMs: Int
     let sourceApp: String
+    let mode: String
+    let destination: String
+    let sendStatus: String
+    let retryCount: Int
 }
 
 final class HistoryStore: ObservableObject {
@@ -19,11 +23,19 @@ final class HistoryStore: ObservableObject {
         createTableIfNeeded()
         loadRecent()
     }
-    func insert(text: String, latencyMs: Int, sourceApp: String) {
+    func insert(
+        text: String,
+        latencyMs: Int,
+        sourceApp: String,
+        mode: RecordingMode,
+        destination: String,
+        sendStatus: String,
+        retryCount: Int
+    ) {
         guard let db else { return }
         let sql = """
-        INSERT INTO history(timestamp, text, character_count, latency_ms, source_app)
-        VALUES(?, ?, ?, ?, ?);
+        INSERT INTO history(timestamp, text, character_count, latency_ms, source_app, mode, destination, send_status, retry_count)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
         var statement: OpaquePointer?
 
@@ -35,6 +47,10 @@ final class HistoryStore: ObservableObject {
         sqlite3_bind_int(statement, 3, Int32(text.count))
         sqlite3_bind_int(statement, 4, Int32(latencyMs))
         sqlite3_bind_text(statement, 5, sourceApp, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(statement, 6, mode.rawValue, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(statement, 7, destination, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(statement, 8, sendStatus, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_int(statement, 9, Int32(retryCount))
 
         guard sqlite3_step(statement) == SQLITE_DONE else { return }
 
@@ -68,16 +84,24 @@ final class HistoryStore: ObservableObject {
             text TEXT NOT NULL,
             character_count INTEGER NOT NULL,
             latency_ms INTEGER NOT NULL,
-            source_app TEXT NOT NULL
+            source_app TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'dictation',
+            destination TEXT NOT NULL DEFAULT 'cursor',
+            send_status TEXT NOT NULL DEFAULT 'sent',
+            retry_count INTEGER NOT NULL DEFAULT 0
         );
         """
         sqlite3_exec(db, sql, nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE history ADD COLUMN mode TEXT NOT NULL DEFAULT 'dictation';", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE history ADD COLUMN destination TEXT NOT NULL DEFAULT 'cursor';", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE history ADD COLUMN send_status TEXT NOT NULL DEFAULT 'sent';", nil, nil, nil)
+        sqlite3_exec(db, "ALTER TABLE history ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;", nil, nil, nil)
     }
 
     private func loadRecent() {
         guard let db else { return }
         let sql = """
-        SELECT id, timestamp, text, character_count, latency_ms, source_app
+        SELECT id, timestamp, text, character_count, latency_ms, source_app, mode, destination, send_status, retry_count
         FROM history
         ORDER BY id DESC
         LIMIT 20;
@@ -95,6 +119,10 @@ final class HistoryStore: ObservableObject {
             let characterCount = Int(sqlite3_column_int(statement, 3))
             let latencyMs = Int(sqlite3_column_int(statement, 4))
             let sourceApp = String(cString: sqlite3_column_text(statement, 5))
+            let mode = String(cString: sqlite3_column_text(statement, 6))
+            let destination = String(cString: sqlite3_column_text(statement, 7))
+            let sendStatus = String(cString: sqlite3_column_text(statement, 8))
+            let retryCount = Int(sqlite3_column_int(statement, 9))
 
             loaded.append(
                 HistoryEntry(
@@ -103,7 +131,11 @@ final class HistoryStore: ObservableObject {
                     text: text,
                     characterCount: characterCount,
                     latencyMs: latencyMs,
-                    sourceApp: sourceApp
+                    sourceApp: sourceApp,
+                    mode: mode,
+                    destination: destination,
+                    sendStatus: sendStatus,
+                    retryCount: retryCount
                 )
             )
         }

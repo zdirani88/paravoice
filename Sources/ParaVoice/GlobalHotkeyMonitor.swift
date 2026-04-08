@@ -6,6 +6,7 @@ final class GlobalHotkeyMonitor {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var isRightCommandPressed = false
+    private var isRightOptionPressed = false
 
     init(appModel: AppModel) {
         self.appModel = appModel
@@ -26,19 +27,34 @@ final class GlobalHotkeyMonitor {
 
     private func handle(event: NSEvent) {
         guard let appModel else { return }
-        guard event.keyCode == 54 else { return }
 
-        let pressed = event.modifierFlags.contains(.command)
-        if pressed == isRightCommandPressed {
+        switch event.keyCode {
+        case 54:
+            let pressed = event.modifierFlags.contains(.command)
+            if pressed == isRightCommandPressed {
+                return
+            }
+
+            isRightCommandPressed = pressed
+            if pressed {
+                appModel.startDictation()
+            } else {
+                appModel.stopDictationAndTranscribe()
+            }
+        case 61:
+            let pressed = event.modifierFlags.contains(.option)
+            if pressed == isRightOptionPressed {
+                return
+            }
+
+            isRightOptionPressed = pressed
+            if pressed {
+                appModel.startSlackCapture()
+            } else {
+                appModel.stopSlackCaptureAndSend()
+            }
+        default:
             return
-        }
-
-        isRightCommandPressed = pressed
-
-        if pressed {
-            appModel.startDictation()
-        } else {
-            appModel.stopDictationAndTranscribe()
         }
     }
 }
