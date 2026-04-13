@@ -96,24 +96,24 @@ final class AppModel: ObservableObject {
     @Published var microphoneAuthorized = false
     @Published var accessibilityAuthorized = false
     @Published var setupMessage = ""
-    @Published var slackWebhookInput = ""
-    @Published var slackWebhookConfigured = false
+    @Published var captureSheetConfigured = false
 
     @AppStorage("hotkeyMode") var hotkeyMode = "hold"
     @AppStorage("injectionMode") var injectionMode = "auto"
     @AppStorage("soundEffectsEnabled") var soundEffectsEnabled = false
     @AppStorage("autoLaunchEnabled") var autoLaunchEnabled = false
-    @AppStorage("slackCaptureEnabled") var slackCaptureEnabled = true
-    @AppStorage("slackDestinationLabel") var slackDestinationLabel = "Personal Slack Inbox"
-    @AppStorage("slackConfirmationNotification") var slackConfirmationNotification = true
-    @AppStorage("slackKeepLocalBackup") var slackKeepLocalBackup = true
-    @AppStorage("slackIncludeTimestamp") var slackIncludeTimestamp = true
-    @AppStorage("slackIncludeMetadata") var slackIncludeMetadata = true
+    @AppStorage("captureSheetEnabled") var captureSheetEnabled = true
+    @AppStorage("captureSheetURLString") var captureSheetURLString = ""
+    @AppStorage("captureSheetReturnFocus") var captureSheetReturnFocus = true
+    @AppStorage("captureConfirmationNotification") var captureConfirmationNotification = true
+    @AppStorage("captureKeepLocalBackup") var captureKeepLocalBackup = true
+    @AppStorage("captureIncludeTimestamp") var captureIncludeTimestamp = true
+    @AppStorage("captureIncludeMetadata") var captureIncludeMetadata = true
 
     let audioCapture = AudioCaptureService()
     let textInjector = TextInjector()
     let historyStore = HistoryStore()
-    let slackCaptureManager = SlackCaptureManager()
+    let captureManager = GoogleSheetsCaptureManager()
     lazy var hotkeyMonitor = GlobalHotkeyMonitor(appModel: self)
     lazy var transcriber: SpeechTranscribing = FluidAudioSpeechTranscriber { [weak self] message in
         Task { @MainActor in
@@ -127,7 +127,7 @@ final class AppModel: ObservableObject {
     func launch() {
         microphoneAuthorized = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         accessibilityAuthorized = AXIsProcessTrusted()
-        refreshSlackWebhookState()
+        refreshCaptureConfiguration()
         setupMessage = makeSetupMessage()
         AppLog.write("Launch: microphoneAuthorized=\(microphoneAuthorized) accessibilityAuthorized=\(accessibilityAuthorized)")
         hotkeyMonitor.start()
@@ -162,14 +162,14 @@ final class AppModel: ObservableObject {
     }
 
     func startSlackCapture() {
-        guard slackCaptureEnabled else {
-            status = .failed("Slack capture is disabled")
+        guard captureSheetEnabled else {
+            status = .failed("Capture mode is disabled")
             return
         }
 
-        guard slackWebhookURL() != nil else {
-            status = .failed("Configure Slack webhook")
-            setupMessage = "Open Settings and save a Slack webhook URL."
+        guard captureSheetURL() != nil else {
+            status = .failed("Configure Google Sheet URL")
+            setupMessage = "Open Settings and save a Google Sheet URL."
             return
         }
 
@@ -180,31 +180,8 @@ final class AppModel: ObservableObject {
         stopRecording(mode: .capture)
     }
 
-    func saveSlackWebhook() {
-        let trimmed = slackWebhookInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            status = .failed("Slack webhook is empty")
-            return
-        }
-
-        do {
-            try KeychainStore.set(trimmed, account: "slackWebhookURL")
-            slackWebhookConfigured = true
-            setupMessage = makeSetupMessage()
-            AppLog.write("Slack webhook saved to Keychain")
-        } catch {
-            status = .failed(error.localizedDescription)
-        }
-    }
-
-    func refreshSlackWebhookState() {
-        if let stored = KeychainStore.get(account: "slackWebhookURL") {
-            slackWebhookInput = stored
-            slackWebhookConfigured = true
-        } else {
-            slackWebhookInput = ""
-            slackWebhookConfigured = false
-        }
+    func refreshCaptureConfiguration() {
+        captureSheetConfigured = captureSheetURL() != nil
     }
 
     func transcribeManualSample() {
@@ -286,49 +263,54 @@ final class AppModel: ObservableObject {
 
     private func sendCaptureAndPersist(transcript: String, latencyMs: Int) async throws {
         status = .sendingCapture
-        setupMessage = "Sending capture to Slack..."
-        guard let webhookURL = slackWebhookURL() else {
-            throw SlackSendError.invalidWebhook
+        setupMessage = "Sending capture to Google Sheets..."
+        guard let sheetURL = captureSheetURL() else {
+            throw GoogleSheetsCaptureError.invalidSheetURL
         }
 
-        let config = SlackCaptureConfiguration(
-            webhookURL: webhookURL,
-            destinationLabel: slackDestinationLabel,
-            includeTimestamp: slackIncludeTimestamp,
-            includeMachineReadableMetadata: slackIncludeMetadata
+        let config = GoogleSheetsCaptureConfiguration(
+            sheetURL: sheetURL,
+            includeTimestamp: captureIncludeTimestamp,
+            includeMachineReadableMetadata: captureIncludeMetadata,
+            returnFocusToPreviousApp: captureSheetReturnFocus
         )
 
         let sourceApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
 
         do {
-            try await slackCaptureManager.sendCapture(text: transcript, configuration: config)
+            try await captureManager.sendCapture(
+                text: transcript,
+                configuration: config,
+                previousAppBundleIdentifier: sourceApp
+            )
             historyStore.insert(
                 text: transcript,
                 latencyMs: latencyMs,
                 sourceApp: sourceApp,
                 mode: .capture,
-                destination: "slack",
+                destination: "google_sheets",
                 sendStatus: "sent",
                 retryCount: 0
             )
-            AppLog.write("Slack capture persisted as sent")
+            AppLog.write("Google Sheets capture persisted as sent")
         } catch {
             historyStore.insert(
                 text: transcript,
                 latencyMs: latencyMs,
                 sourceApp: sourceApp,
                 mode: .capture,
-                destination: "slack",
+                destination: "google_sheets",
                 sendStatus: "failed",
                 retryCount: 0
             )
-            AppLog.write("Slack capture persisted as failed")
+            AppLog.write("Google Sheets capture persisted as failed")
             throw error
         }
     }
 
-    private func slackWebhookURL() -> URL? {
-        guard let value = KeychainStore.get(account: "slackWebhookURL"),
+    private func captureSheetURL() -> URL? {
+        let value = captureSheetURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty,
               let url = URL(string: value),
               let scheme = url.scheme,
               scheme.lowercased() == "https" else {
@@ -387,8 +369,8 @@ final class AppModel: ObservableObject {
         if !accessibilityAuthorized {
             return "Grant Accessibility access to paste into other apps."
         }
-        if slackCaptureEnabled && !slackWebhookConfigured {
-            return "Configure Slack capture webhook in Settings."
+        if captureSheetEnabled && !captureSheetConfigured {
+            return "Configure Google Sheets capture URL in Settings."
         }
         return "Ready"
     }

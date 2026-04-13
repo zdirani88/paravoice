@@ -26,7 +26,7 @@ struct ParaVoiceApp: App {
                     appModel.transcribeManualSample()
                 }
 
-                Button(appModel.status == .recordingCapture ? "Stop Slack Capture" : "Start Slack Capture") {
+                Button(appModel.status == .recordingCapture ? "Stop Capture" : "Start Capture") {
                     if appModel.status == .recordingCapture {
                         appModel.stopSlackCaptureAndSend()
                     } else {

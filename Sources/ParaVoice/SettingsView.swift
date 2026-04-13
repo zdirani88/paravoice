@@ -51,28 +51,28 @@ struct SettingsView: View {
                 Toggle("Launch at login (placeholder)", isOn: $appModel.autoLaunchEnabled)
             }
 
-            Section("Slack Capture") {
-                Toggle("Enable Slack Capture Mode", isOn: $appModel.slackCaptureEnabled)
-                TextField("Slack destination label", text: $appModel.slackDestinationLabel)
-                SecureField("Slack incoming webhook URL", text: $appModel.slackWebhookInput)
-                Button("Save Slack Webhook") {
-                    appModel.saveSlackWebhook()
-                }
-                LabeledContent("Webhook status", value: appModel.slackWebhookConfigured ? "Configured" : "Missing")
-                Toggle("Confirmation notification (placeholder)", isOn: $appModel.slackConfirmationNotification)
-                Toggle("Keep local backup of captures", isOn: $appModel.slackKeepLocalBackup)
-                Toggle("Include timestamp in Slack message", isOn: $appModel.slackIncludeTimestamp)
-                Toggle("Include machine-readable metadata", isOn: $appModel.slackIncludeMetadata)
+            Section("Google Sheets Capture") {
+                Toggle("Enable capture mode", isOn: $appModel.captureSheetEnabled)
+                TextField("Google Sheet URL", text: $appModel.captureSheetURLString)
+                LabeledContent("Sheet status", value: appModel.captureSheetConfigured ? "Configured" : "Missing")
+                Toggle("Return focus to previous app", isOn: $appModel.captureSheetReturnFocus)
+                Toggle("Confirmation notification (placeholder)", isOn: $appModel.captureConfirmationNotification)
+                Toggle("Keep local backup of captures", isOn: $appModel.captureKeepLocalBackup)
+                Toggle("Include timestamp column", isOn: $appModel.captureIncludeTimestamp)
+                Toggle("Include machine-readable metadata column", isOn: $appModel.captureIncludeMetadata)
             }
 
             Section("Local Test") {
-                Text("Use Right Command for normal dictation and Right Option for Slack capture.")
+                Text("Use Right Command for normal dictation and Right Option to append a row to your dedicated Google Sheet in Chrome.")
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
         .onAppear {
-            appModel.refreshSlackWebhookState()
+            appModel.refreshCaptureConfiguration()
+        }
+        .onChange(of: appModel.captureSheetURLString) {
+            appModel.refreshCaptureConfiguration()
         }
     }
 
