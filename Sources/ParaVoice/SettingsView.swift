@@ -53,9 +53,8 @@ struct SettingsView: View {
 
             Section("Google Sheets Capture") {
                 Toggle("Enable capture mode", isOn: $appModel.captureSheetEnabled)
-                TextField("Google Sheet URL", text: $appModel.captureSheetURLString)
-                LabeledContent("Sheet status", value: appModel.captureSheetConfigured ? "Configured" : "Missing")
-                Toggle("Return focus to previous app", isOn: $appModel.captureSheetReturnFocus)
+                TextField("Apps Script web app URL", text: $appModel.captureSheetEndpointURLString)
+                LabeledContent("Endpoint status", value: appModel.captureSheetConfigured ? "Configured" : "Missing")
                 Toggle("Confirmation notification (placeholder)", isOn: $appModel.captureConfirmationNotification)
                 Toggle("Keep local backup of captures", isOn: $appModel.captureKeepLocalBackup)
                 Toggle("Include timestamp column", isOn: $appModel.captureIncludeTimestamp)
@@ -63,7 +62,7 @@ struct SettingsView: View {
             }
 
             Section("Local Test") {
-                Text("Use Right Command for normal dictation and Right Option to append a row to your dedicated Google Sheet in Chrome.")
+                Text("Use Right Command for normal dictation and Right Option to send a structured capture row to your Google Apps Script-backed sheet.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -71,7 +70,7 @@ struct SettingsView: View {
         .onAppear {
             appModel.refreshCaptureConfiguration()
         }
-        .onChange(of: appModel.captureSheetURLString) {
+        .onChange(of: appModel.captureSheetEndpointURLString) {
             appModel.refreshCaptureConfiguration()
         }
     }

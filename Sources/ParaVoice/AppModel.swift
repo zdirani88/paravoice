@@ -15,7 +15,7 @@ enum DictationStatus: Equatable {
     case processing
     case sendingCapture
     case done(String)
-    case sentToSlack
+    case sentCapture
     case failed(String)
     case paused
 
@@ -26,15 +26,15 @@ enum DictationStatus: Equatable {
         case .recordingDictation:
             return "Listening..."
         case .recordingCapture:
-            return "Capturing for Slack..."
+            return "Capturing..."
         case .processing:
             return "Transcribing..."
         case .sendingCapture:
-            return "Sending to Slack..."
+            return "Sending capture..."
         case .done:
             return "Done"
-        case .sentToSlack:
-            return "Sent to Slack"
+        case .sentCapture:
+            return "Capture sent"
         case let .failed(message):
             return message
         case .paused:
@@ -56,7 +56,7 @@ enum DictationStatus: Equatable {
             return "paperplane.fill"
         case .done:
             return "checkmark.circle.fill"
-        case .sentToSlack:
+        case .sentCapture:
             return "checkmark.circle.fill"
         case .failed:
             return "exclamationmark.triangle.fill"
@@ -79,7 +79,7 @@ enum DictationStatus: Equatable {
             return .yellow
         case .done:
             return .green
-        case .sentToSlack:
+        case .sentCapture:
             return .green
         case .failed:
             return .orange
@@ -103,8 +103,7 @@ final class AppModel: ObservableObject {
     @AppStorage("soundEffectsEnabled") var soundEffectsEnabled = false
     @AppStorage("autoLaunchEnabled") var autoLaunchEnabled = false
     @AppStorage("captureSheetEnabled") var captureSheetEnabled = true
-    @AppStorage("captureSheetURLString") var captureSheetURLString = ""
-    @AppStorage("captureSheetReturnFocus") var captureSheetReturnFocus = true
+    @AppStorage("captureSheetEndpointURLString") var captureSheetEndpointURLString = ""
     @AppStorage("captureConfirmationNotification") var captureConfirmationNotification = true
     @AppStorage("captureKeepLocalBackup") var captureKeepLocalBackup = true
     @AppStorage("captureIncludeTimestamp") var captureIncludeTimestamp = true
@@ -113,7 +112,7 @@ final class AppModel: ObservableObject {
     let audioCapture = AudioCaptureService()
     let textInjector = TextInjector()
     let historyStore = HistoryStore()
-    let captureManager = GoogleSheetsCaptureManager()
+    let captureManager = GoogleSheetsWebAppCaptureManager()
     lazy var hotkeyMonitor = GlobalHotkeyMonitor(appModel: self)
     lazy var transcriber: SpeechTranscribing = FluidAudioSpeechTranscriber { [weak self] message in
         Task { @MainActor in
@@ -167,9 +166,9 @@ final class AppModel: ObservableObject {
             return
         }
 
-        guard captureSheetURL() != nil else {
-            status = .failed("Configure Google Sheet URL")
-            setupMessage = "Open Settings and save a Google Sheet URL."
+        guard captureSheetEndpointURL() != nil else {
+            status = .failed("Configure Google Sheets endpoint")
+            setupMessage = "Open Settings and save a Google Apps Script web app URL."
             return
         }
 
@@ -181,7 +180,7 @@ final class AppModel: ObservableObject {
     }
 
     func refreshCaptureConfiguration() {
-        captureSheetConfigured = captureSheetURL() != nil
+        captureSheetConfigured = captureSheetEndpointURL() != nil
     }
 
     func transcribeManualSample() {
@@ -246,7 +245,7 @@ final class AppModel: ObservableObject {
                     status = .done(transcript)
                 case .capture:
                     try await sendCaptureAndPersist(transcript: transcript, latencyMs: latencyMs)
-                    status = .sentToSlack
+                    status = .sentCapture
                 }
                 lastTranscript = transcript
                 setupMessage = makeSetupMessage()
@@ -264,25 +263,20 @@ final class AppModel: ObservableObject {
     private func sendCaptureAndPersist(transcript: String, latencyMs: Int) async throws {
         status = .sendingCapture
         setupMessage = "Sending capture to Google Sheets..."
-        guard let sheetURL = captureSheetURL() else {
-            throw GoogleSheetsCaptureError.invalidSheetURL
+        guard let endpointURL = captureSheetEndpointURL() else {
+            throw GoogleSheetsWebAppError.invalidEndpointURL
         }
 
-        let config = GoogleSheetsCaptureConfiguration(
-            sheetURL: sheetURL,
+        let config = GoogleSheetsWebAppConfiguration(
+            endpointURL: endpointURL,
             includeTimestamp: captureIncludeTimestamp,
-            includeMachineReadableMetadata: captureIncludeMetadata,
-            returnFocusToPreviousApp: captureSheetReturnFocus
+            includeMachineReadableMetadata: captureIncludeMetadata
         )
 
         let sourceApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown"
 
         do {
-            try await captureManager.sendCapture(
-                text: transcript,
-                configuration: config,
-                previousAppBundleIdentifier: sourceApp
-            )
+            try await captureManager.sendCapture(text: transcript, configuration: config)
             historyStore.insert(
                 text: transcript,
                 latencyMs: latencyMs,
@@ -308,8 +302,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func captureSheetURL() -> URL? {
-        let value = captureSheetURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func captureSheetEndpointURL() -> URL? {
+        let value = captureSheetEndpointURLString.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty,
               let url = URL(string: value),
               let scheme = url.scheme,
@@ -353,7 +347,7 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(1200))
             switch status {
-            case .done, .sentToSlack:
+            case .done, .sentCapture:
                 status = .idle
                 setupMessage = makeSetupMessage()
             default:
@@ -370,7 +364,7 @@ final class AppModel: ObservableObject {
             return "Grant Accessibility access to paste into other apps."
         }
         if captureSheetEnabled && !captureSheetConfigured {
-            return "Configure Google Sheets capture URL in Settings."
+            return "Configure Google Apps Script endpoint in Settings."
         }
         return "Ready"
     }
