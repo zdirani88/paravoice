@@ -51,12 +51,28 @@ struct SettingsView: View {
                 Toggle("Launch at login (placeholder)", isOn: $appModel.autoLaunchEnabled)
             }
 
+            Section("Google Sheets Capture") {
+                Toggle("Enable capture mode", isOn: $appModel.captureSheetEnabled)
+                TextField("Apps Script web app URL", text: $appModel.captureSheetEndpointURLString)
+                LabeledContent("Endpoint status", value: appModel.captureSheetConfigured ? "Configured" : "Missing")
+                Toggle("Confirmation notification (placeholder)", isOn: $appModel.captureConfirmationNotification)
+                Toggle("Keep local backup of captures", isOn: $appModel.captureKeepLocalBackup)
+                Toggle("Include timestamp column", isOn: $appModel.captureIncludeTimestamp)
+                Toggle("Include machine-readable metadata column", isOn: $appModel.captureIncludeMetadata)
+            }
+
             Section("Local Test") {
-                Text("Use Right Command as push-to-talk or trigger from the menu bar to validate the capture and injection loop.")
+                Text("Use Right Command for normal dictation and Right Option to send a structured capture row to your Google Apps Script-backed sheet.")
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            appModel.refreshCaptureConfiguration()
+        }
+        .onChange(of: appModel.captureSheetEndpointURLString) {
+            appModel.refreshCaptureConfiguration()
+        }
     }
 
     private var historyTab: some View {
@@ -65,7 +81,7 @@ struct SettingsView: View {
             List(appModel.historyStore.search(query: historySearch)) { entry in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(entry.text)
-                    Text("\(entry.sourceApp) • \(entry.latencyMs) ms • \(entry.timestamp.formatted(date: .abbreviated, time: .shortened))")
+                    Text("\(entry.mode) • \(entry.sendStatus) • \(entry.sourceApp) • \(entry.latencyMs) ms • \(entry.timestamp.formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

@@ -22,8 +22,16 @@ struct ParaVoiceApp: App {
 
                 Divider()
 
-                Button(appModel.status == .recording ? "Stop Dictation" : "Start Dictation") {
+                Button(appModel.status == .recordingDictation ? "Stop Dictation" : "Start Dictation") {
                     appModel.transcribeManualSample()
+                }
+
+                Button(appModel.status == .recordingCapture ? "Stop Capture" : "Start Capture") {
+                    if appModel.status == .recordingCapture {
+                        appModel.stopSlackCaptureAndSend()
+                    } else {
+                        appModel.startSlackCapture()
+                    }
                 }
 
                 Button(appModel.status == .paused ? "Resume" : "Pause") {
